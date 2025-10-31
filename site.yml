@@ -1,0 +1,72 @@
+---
+# Play 1: Install and configure Nginx
+- name: Install and Configure Nginx
+  hosts: webservers
+  become: yes
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install Nginx
+      apt:
+        name: nginx
+        state: present
+
+    - name: Start and enable Nginx service
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+
+    - name: Remove default Nginx welcome page
+      file:
+        path: /var/www/html/index.nginx-debian.html
+        state: absent
+
+
+# Play 2: Deploy static website content
+- name: Deploy static website content
+  hosts: webservers
+  become: yes
+  tasks:
+    - name: Copy index.html from controller to web servers
+      copy:
+        src: files/index.html
+        dest: /var/www/html/index.html
+        owner: www-data
+        group: www-data
+        mode: '0644'
+      notify: Reload nginx
+
+  handlers:
+    - name: Reload nginx
+      service:
+        name: nginx
+        state: reloaded
+
+
+# Play 3: Verify deployment
+- name: Verify Deployment
+  hosts: webservers
+  become: false
+  tasks:
+    - name: Test if the web server returns HTTP 200
+      uri:
+        url: "http://{{ ansible_host }}"
+        status_code: 200
+        return_content: no
+
+    - name: Get full HTTP response
+      uri:
+        url: "http://{{ ansible_host }}"
+        return_content: yes
+      register: http_response
+
+    - name: Display HTTP status and snippet of page content
+      debug:
+        msg:
+          - "HTTP Status: {{ http_response.status }}"
+          - "Server: {{ inventory_hostname }}"
+          - "Content Snippet: {{ http_response.content | truncate(120) }}"
